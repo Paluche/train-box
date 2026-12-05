@@ -46,9 +46,13 @@
 //!                  └────┴────┘
 //!                 Ethernet side
 
-use std::{error::Error, time::Duration};
+use std::error::Error;
+use std::time::Duration;
 
-use rppal::gpio::{Event, Gpio, InputPin, OutputPin};
+use rppal::gpio::Event;
+use rppal::gpio::Gpio;
+use rppal::gpio::InputPin;
+use rppal::gpio::OutputPin;
 use tokio::sync::Mutex;
 
 const LED_CONNECTED_GPIO_NB: u8 = 14;
@@ -68,12 +72,8 @@ pub struct RpiIo {
 impl RpiIo {
     pub fn new() -> Result<Self, Box<dyn Error>> {
         Ok(Self {
-            led_connected: Mutex::new(
-                Gpio::new()?.get(LED_CONNECTED_GPIO_NB)?.into_output(),
-            ),
-            led_disconnected: Mutex::new(
-                Gpio::new()?.get(LED_DISCONNECTED_GPIO_NB)?.into_output(),
-            ),
+            led_connected: Mutex::new(Gpio::new()?.get(LED_CONNECTED_GPIO_NB)?.into_output()),
+            led_disconnected: Mutex::new(Gpio::new()?.get(LED_DISCONNECTED_GPIO_NB)?.into_output()),
             button_forward: Mutex::new(
                 Gpio::new()?
                     .get(BUTTON_FORWARD_GPIO_NB)?

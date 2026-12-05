@@ -1,14 +1,16 @@
-use std::{error::Error, sync::Arc};
+use std::error::Error;
+use std::sync::Arc;
 
-use brio_smart_tech::{BrioSmartTech, Color};
-use btleplug::{api::Manager as _, platform::Manager};
-use tokio::{
-    sync::{
-        Mutex,
-        broadcast::{Receiver, Sender, channel},
-    },
-    time::{Duration, sleep},
-};
+use brio_smart_tech::BrioSmartTech;
+use brio_smart_tech::Color;
+use btleplug::api::Manager as _;
+use btleplug::platform::Manager;
+use tokio::sync::Mutex;
+use tokio::sync::broadcast::Receiver;
+use tokio::sync::broadcast::Sender;
+use tokio::sync::broadcast::channel;
+use tokio::time::Duration;
+use tokio::time::sleep;
 use train_box::rpi_io::RpiIo;
 
 #[derive(Debug, Clone)]
@@ -34,8 +36,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         println!("Searching for train");
         rpi_io.led_disconnected_set_high().await;
         rpi_io.led_connected_set_low().await;
-        let train = BrioSmartTech::new(central)
-                .await?;
+        let train = BrioSmartTech::new(central).await?;
         println!("Device found");
         let (tx, rx) = channel(100);
         let tx = Arc::new(tx);
@@ -75,10 +76,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
 // TODO Need a task that watches that we are still connected to the device to
 // unlock manage_train loop.
-async fn watch_connected(
-    train: Arc<Mutex<BrioSmartTech>>,
-    tx: Arc<Sender<Message>>,
-) {
+async fn watch_connected(train: Arc<Mutex<BrioSmartTech>>, tx: Arc<Sender<Message>>) {
     loop {
         let res = train.lock().await.is_connected().await;
 
@@ -102,7 +100,6 @@ async fn manage_train(
 
     let mut state = State::Stopped;
     let mut color = Color::Off;
-
 
     loop {
         let message = rx.recv().await.inspect_err(|e| eprintln!("{e}"));
