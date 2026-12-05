@@ -105,6 +105,29 @@ jobs:
           install_args: aqua:EmbarkStudios/cargo-deny
       - run: mise run deny
 
+  check-cross-build:
+    name: Raspberry Pi 5 build
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: zig aqua:rust-cross/cargo-zigbuild
+      - *rust-toolchain
+      - *rust-cache
+      - run: mise run build-pi
+      - name: Report the binary size
+        run: |
+          binary=target/aarch64-unknown-linux-musl/release/train-box
+          size=$(stat --format=%s "$binary")
+          printf '# Raspberry Pi 5 binary\n\n`train-box`: %s bytes (%s KiB)\n' \
+              "$size" "$((size / 1024))" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: train-box-aarch64-unknown-linux-musl
+          path: target/aarch64-unknown-linux-musl/release/train-box
+          if-no-files-found: error
+
   check-prettier:
     name: prettier (every commit)
     runs-on: ubuntu-24.04
@@ -124,6 +147,16 @@ jobs:
       - *mise-python
       - *uv-sync
       - run: mise run codespell
+
+  check-shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: aqua:koalaman/shellcheck
+      - run: mise run shellcheck
 
   check-zizmor:
     name: zizmor
@@ -147,8 +180,10 @@ jobs:
       - check-build
       - check-tests
       - check-deny
+      - check-cross-build
       - check-prettier
       - check-codespell
+      - check-shellcheck
       - check-zizmor
     runs-on: ubuntu-24.04
     steps:

@@ -2,11 +2,7 @@
 all-features = true
 # Only the platforms the box runs on: the development machines and the
 # Raspberry Pi 5.
-targets = [
-  "x86_64-unknown-linux-gnu",
-  "aarch64-unknown-linux-gnu",
-  "aarch64-unknown-linux-musl",
-]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
 
 [advisories]
 version = 2

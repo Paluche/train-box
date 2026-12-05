@@ -1,10 +1,13 @@
 [tools]
 "aqua:EmbarkStudios/cargo-deny" = "0.22.0"
+"aqua:koalaman/shellcheck" = "0.11.0"
+"aqua:rust-cross/cargo-zigbuild" = "0.24.1"
 jj = "0.47.1"
 node = "26.13.1"
 prettier = "3.10.1"
 python = "3.14.10"
 uv = "0.13.9"
+zig = "0.17.1"
 
 [settings]
 python.uv_venv_auto = "create|source"
@@ -59,6 +62,10 @@ run = "codespell"
 description = "Audit the GitHub workflows"
 run = "zizmor .github"
 
+[tasks.shellcheck]
+description = "Lint the shell scripts"
+run = "shellcheck packaging/*.sh .github/scripts/*.sh"
+
 [tasks.gitlint]
 description = "Check the message of every commit of the branch"
 run = '''
@@ -78,5 +85,28 @@ depends = [
   "prettier-check",
   "codespell",
   "zizmor",
+  "shellcheck",
   "gitlint",
 ]
+
+[tasks.build-pi]
+description = "Build the release binary for the Raspberry Pi 5"
+run = "cargo zigbuild --locked --release --target aarch64-unknown-linux-musl"
+
+[tasks.package]
+description = "Build the release archive for a target, the Raspberry Pi 5 by default"
+usage = 'arg "[target]" default="aarch64-unknown-linux-musl"'
+run = 'packaging/package.sh "${usage_target}"'
+
+[tasks.release-notes]
+description = "Check a release tag against the version and print its notes"
+usage = 'arg "<tag>" help="tag of the release, such as v0.1.0"'
+run = '.github/scripts/release-notes.sh "${usage_tag}"'
+
+[tasks.deploy]
+description = "Install train-box on a Raspberry Pi over ssh: a release, or else the working copy"
+usage = '''
+arg "<host>" help="ssh destination, such as pi@raspberrypi.local"
+arg "[version]" help="release to install, the working copy by default"
+'''
+run = 'packaging/deploy.sh "${usage_host}" "${usage_version:-}"'

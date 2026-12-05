@@ -22,3 +22,6 @@ and this project adheres to
   listening to the buttons.
 - On SIGTERM or SIGINT, the box stops the train, switches its LEDs off and
   exits successfully.
+- `train-box` systemd service for the Raspberry Pi 5, sandboxed under a user of
+  its own, with an installer that installs or upgrades it from a release or a
+  local archive. `mise run deploy` installs it over ssh.

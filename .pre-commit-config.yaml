@@ -34,6 +34,11 @@ repos:
         entry: zizmor
         language: system
         files: ^\.github/
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        types: [shell]
       - id: gitlint
         name: gitlint
         entry: gitlint --msg-filename
