@@ -12,6 +12,9 @@ use anyhow::Result;
 use brio_smart_tech::BrioSmartTech;
 use btleplug::api::Manager as _;
 use btleplug::platform::Manager;
+use tokio::signal::unix::Signal;
+use tokio::signal::unix::SignalKind;
+use tokio::signal::unix::signal;
 use tokio::sync::Mutex;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
@@ -46,12 +49,13 @@ enum Event {
     Disconnected,
 }
 
-/// Connects to the train and drives it from the buttons, until an error at
-/// start up.
+/// Connects to the train and drives it from the buttons, until SIGTERM or
+/// SIGINT, or an error at start up.
 #[tokio::main]
 async fn main() -> Result<()> {
     init_logs();
 
+    let mut shutdown = Shutdown::new()?;
     let mut rpi_io = RpiIo::new().context("cannot take the GPIO of the LEDs and buttons")?;
 
     // A press is only received while the train is connected: the connection
@@ -80,21 +84,69 @@ async fn main() -> Result<()> {
     loop {
         rpi_io.show_connected(false);
         info!("Looking for the train");
-        let train = match BrioSmartTech::new(&adapter).await {
+        let connection = tokio::select! {
+            connection = BrioSmartTech::new(&adapter) => connection,
+            () = shutdown.requested() => break,
+        };
+        let train = match connection {
             Ok(train) => train,
             Err(error) => {
                 warn!("Cannot connect to the train: {error}");
-                sleep(RETRY_DELAY).await;
-                continue;
+                tokio::select! {
+                    () = sleep(RETRY_DELAY) => continue,
+                    () = shutdown.requested() => break,
+                }
             }
         };
         info!("Connected to the train");
         rpi_io.show_connected(true);
 
         let watcher = tokio::spawn(watch_connection(Arc::clone(&train), events.clone()));
-        drive(&train, events.subscribe()).await;
+        let stopping = tokio::select! {
+            () = drive(&train, events.subscribe()) => false,
+            () = shutdown.requested() => true,
+        };
         watcher.abort();
+        if stopping {
+            if let Err(error) = train.lock().await.stop().await {
+                warn!("Cannot stop the train: {error}");
+            }
+            break;
+        }
         info!("Disconnected from the train");
+    }
+
+    rpi_io.switch_off();
+    info!("Stopped");
+    Ok(())
+}
+
+/// The signals asking the box to stop.
+struct Shutdown {
+    /// SIGTERM, which systemd sends to stop the service.
+    terminate: Signal,
+    /// SIGINT, sent by Ctrl-C.
+    interrupt: Signal,
+}
+
+impl Shutdown {
+    /// Listens to the signals, from now on.
+    fn new() -> Result<Self> {
+        Ok(Self {
+            terminate: signal(SignalKind::terminate()).context("cannot listen to SIGTERM")?,
+            interrupt: signal(SignalKind::interrupt()).context("cannot listen to SIGINT")?,
+        })
+    }
+
+    /// Waits until one of the signals is received.
+    ///
+    /// Dropping the wait loses no signal: the next wait returns at once.
+    async fn requested(&mut self) {
+        let name = tokio::select! {
+            _ = self.terminate.recv() => "SIGTERM",
+            _ = self.interrupt.recv() => "SIGINT",
+        };
+        info!("Stopping on {name}");
     }
 }
 

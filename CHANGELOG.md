@@ -20,3 +20,5 @@ and this project adheres to
 - Logs on standard error, filtered with `RUST_LOG`, at the info level by
   default. A command the engine does not take is logged and the box keeps
   listening to the buttons.
+- On SIGTERM or SIGINT, the box stops the train, switches its LEDs off and
+  exits successfully.

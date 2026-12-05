@@ -137,6 +137,12 @@ impl RpiIo {
         self.led_searching.write((!connected).into());
     }
 
+    /// Switches both LEDs off.
+    pub fn switch_off(&mut self) {
+        self.led_connected.set_low();
+        self.led_searching.set_low();
+    }
+
     /// Calls `callback` from a thread of its own each time `button` is pressed,
     /// in place of any earlier callback of that button.
     ///
