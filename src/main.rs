@@ -11,7 +11,10 @@ use anyhow::Context as _;
 use anyhow::Result;
 use brio_smart_tech::BrioSmartTech;
 use brio_smart_tech::MAX_SPEED;
+use btleplug::api::Central as _;
 use btleplug::api::Manager as _;
+use btleplug::api::ScanFilter;
+use btleplug::platform::Adapter;
 use btleplug::platform::Manager;
 use tokio::signal::unix::Signal;
 use tokio::signal::unix::SignalKind;
@@ -35,6 +38,8 @@ const SPEED: u8 = MAX_SPEED;
 const LIGHT_INTENSITY: u8 = 10;
 /// Interval between two checks of the connection to the train.
 const CONNECTION_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+/// Interval between two looks for the train among the devices the scan found.
+const SEARCH_INTERVAL: Duration = Duration::from_millis(500);
 /// Delay before looking for the train again after a failed connection.
 const RETRY_DELAY: Duration = Duration::from_secs(5);
 /// Events kept for the connection before the oldest are dropped.
@@ -81,12 +86,16 @@ async fn main() -> Result<()> {
         .into_iter()
         .next()
         .context("no Bluetooth adapter")?;
+    adapter
+        .start_scan(ScanFilter::default())
+        .await
+        .context("cannot start the Bluetooth scan")?;
 
     loop {
         rpi_io.show_connected(false);
         info!("Looking for the train");
         let connection = tokio::select! {
-            connection = BrioSmartTech::new(&adapter) => connection,
+            connection = connect(&adapter) => connection,
             () = shutdown.requested() => break,
         };
         let train = match connection {
@@ -151,6 +160,16 @@ impl Shutdown {
             _ = self.interrupt.recv() => "SIGINT",
         };
         info!("Stopping on {name}");
+    }
+}
+
+/// Waits for the scan to find the train, and connects to it.
+async fn connect(adapter: &Adapter) -> brio_smart_tech::Result<BrioSmartTech> {
+    loop {
+        if let Some(peripheral) = BrioSmartTech::find(adapter).await? {
+            return BrioSmartTech::connect(peripheral).await;
+        }
+        sleep(SEARCH_INTERVAL).await;
     }
 }
 
