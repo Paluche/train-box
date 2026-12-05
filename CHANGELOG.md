@@ -17,3 +17,6 @@ and this project adheres to
   their next color. Once the engine is disconnected, the box looks for it
   again.
 - Two LEDs tell whether the box is looking for the engine or connected to it.
+- Logs on standard error, filtered with `RUST_LOG`, at the info level by
+  default. A command the engine does not take is logged and the box keeps
+  listening to the buttons.

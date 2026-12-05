@@ -2,16 +2,30 @@
 name = "train-box"
 version = "0.1.0"
 edition = "2024"
+description = "Drive a BRIO Smart Tech Sound engine from the buttons of a Raspberry Pi"
+repository = "https://github.com/Paluche/train-box"
+license = "MIT"
+publish = false
 
 [dependencies]
+anyhow = "1.0.105"
 brio-smart-tech = { git = "https://github.com/Paluche/brio-smart-tech.git", branch = "main" }
 btleplug = "0.11.8"
+# btleplug talks to BlueZ through libdbus: building it from source spares the
+# cross compilation a libdbus of the target.
 dbus = { version = "0.9.10", features = ["vendored"] }
 rppal = "0.22.1"
-strum = "0.28.0"
-tokio = { version = "1.49.0", features = ["rt", "sync"] }
+tokio = { version = "1.54.1", features = [
+  "macros",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
 
-[[bin]]
-# This is the main binary that runs on the raspberry pi
-name = "train-box"
-path = "src/main.rs"
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+missing_docs_in_private_items = "warn"

@@ -1,7 +1,10 @@
-//! GPIO pin-out
+//! LEDs and buttons of the box, on the GPIO of the Raspberry Pi.
+//!
+//! # GPIO pin-out
 //!
 //! Careful to not mix-up pin numbers and GPIO numbers.
 //!
+//! ```text
 //!                  SD card side
 //!                  ┌────┬────┐
 //!        3v3 power │ 01 │  2 │ 5V power
@@ -28,7 +31,7 @@
 //!                  ├────┼────┤
 //!   GPIO 11 (SCLK) │ 23 │ 24 │ GPIO 8 (CE0)
 //!                  ├────┼────┤
-//!           Ground │ 24 │ 26 │ GPIO 7 (CE1)
+//!           Ground │ 25 │ 26 │ GPIO 7 (CE1)
 //!                  ├────┼────┤
 //!   GPIO 0 (ID_SD) │ 27 │ 28 │ GPIO 1 (ID_SC)
 //!                  ├────┼────┤
@@ -45,108 +48,112 @@
 //!           Ground │ 39 │ 40 │ GPIO 21 (PCM_DOUT)
 //!                  └────┴────┘
 //!                 Ethernet side
+//! ```
 
-use std::error::Error;
+use std::fmt;
 use std::time::Duration;
 
-use rppal::gpio::Event;
+use rppal::gpio::Error;
 use rppal::gpio::Gpio;
 use rppal::gpio::InputPin;
 use rppal::gpio::OutputPin;
-use tokio::sync::Mutex;
+use rppal::gpio::Trigger;
 
-const LED_CONNECTED_GPIO_NB: u8 = 14;
-const LED_DISCONNECTED_GPIO_NB: u8 = 15;
-const BUTTON_BACKWARD_GPIO_NB: u8 = 18;
-const BUTTON_PAUSE_GPIO_NB: u8 = 23;
-const BUTTON_FORWARD_GPIO_NB: u8 = 24;
+/// GPIO of the LED lit while the train is connected.
+const LED_CONNECTED_GPIO: u8 = 14;
+/// GPIO of the LED lit while the box looks for the train.
+const LED_SEARCHING_GPIO: u8 = 15;
+/// GPIO of the left button.
+const BUTTON_LEFT_GPIO: u8 = 18;
+/// GPIO of the central button.
+const BUTTON_CENTRAL_GPIO: u8 = 23;
+/// GPIO of the right button.
+const BUTTON_RIGHT_GPIO: u8 = 24;
+/// Time during which the bounces of a button are ignored.
+const BUTTON_DEBOUNCE: Duration = Duration::from_millis(50);
 
+/// A button of the box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    /// Left button.
+    Left,
+    /// Central button.
+    Central,
+    /// Right button.
+    Right,
+}
+
+impl Button {
+    /// Every button of the box.
+    pub const ALL: [Self; 3] = [Self::Left, Self::Central, Self::Right];
+}
+
+impl fmt::Display for Button {
+    /// Writes the name of the button in lowercase, such as `left`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Left => "left",
+            Self::Central => "central",
+            Self::Right => "right",
+        })
+    }
+}
+
+/// The LEDs and buttons of the box.
 pub struct RpiIo {
-    led_connected: Mutex<OutputPin>,
-    led_disconnected: Mutex<OutputPin>,
-    button_forward: Mutex<InputPin>,
-    button_pause: Mutex<InputPin>,
-    button_backward: Mutex<InputPin>,
+    /// LED lit while the train is connected.
+    led_connected: OutputPin,
+    /// LED lit while the box looks for the train.
+    led_searching: OutputPin,
+    /// Left button.
+    button_left: InputPin,
+    /// Central button.
+    button_central: InputPin,
+    /// Right button.
+    button_right: InputPin,
 }
 
 impl RpiIo {
-    pub fn new() -> Result<Self, Box<dyn Error>> {
+    /// Takes the GPIO of the LEDs and buttons, LEDs off.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the GPIO cannot be accessed, such as on a machine that is
+    /// not a Raspberry Pi, or when one of them is already in use.
+    pub fn new() -> Result<Self, Error> {
+        let gpio = Gpio::new()?;
         Ok(Self {
-            led_connected: Mutex::new(Gpio::new()?.get(LED_CONNECTED_GPIO_NB)?.into_output()),
-            led_disconnected: Mutex::new(Gpio::new()?.get(LED_DISCONNECTED_GPIO_NB)?.into_output()),
-            button_forward: Mutex::new(
-                Gpio::new()?
-                    .get(BUTTON_FORWARD_GPIO_NB)?
-                    .into_input_pulldown(),
-            ),
-            button_pause: Mutex::new(
-                Gpio::new()?
-                    .get(BUTTON_PAUSE_GPIO_NB)?
-                    .into_input_pulldown(),
-            ),
-            button_backward: Mutex::new(
-                Gpio::new()?
-                    .get(BUTTON_BACKWARD_GPIO_NB)?
-                    .into_input_pulldown(),
-            ),
+            led_connected: gpio.get(LED_CONNECTED_GPIO)?.into_output_low(),
+            led_searching: gpio.get(LED_SEARCHING_GPIO)?.into_output_low(),
+            button_left: gpio.get(BUTTON_LEFT_GPIO)?.into_input_pulldown(),
+            button_central: gpio.get(BUTTON_CENTRAL_GPIO)?.into_input_pulldown(),
+            button_right: gpio.get(BUTTON_RIGHT_GPIO)?.into_input_pulldown(),
         })
     }
 
-    pub async fn led_connected_set_high(&mut self) {
-        self.led_connected.lock().await.set_high();
+    /// Lights the LED of the connected train, or else the LED of the search.
+    pub fn show_connected(&mut self, connected: bool) {
+        self.led_connected.write(connected.into());
+        self.led_searching.write((!connected).into());
     }
 
-    pub async fn led_connected_set_low(&mut self) {
-        self.led_connected.lock().await.set_low();
-    }
-
-    pub async fn led_disconnected_set_high(&mut self) {
-        self.led_disconnected.lock().await.set_high();
-    }
-
-    pub async fn led_disconnected_set_low(&mut self) {
-        self.led_disconnected.lock().await.set_low();
-    }
-
-    pub async fn button_forward_set_async_interrupt<C>(
-        &mut self,
-        callback: C,
-    ) -> Result<(), Box<dyn Error>>
+    /// Calls `callback` from a thread of its own each time `button` is pressed,
+    /// in place of any earlier callback of that button.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the interrupt of the button cannot be set up.
+    pub fn on_press<C>(&mut self, button: Button, mut callback: C) -> Result<(), Error>
     where
-        C: FnMut(Event) + Send + 'static,
+        C: FnMut() + Send + 'static,
     {
-        Ok(self.button_forward.lock().await.set_async_interrupt(
-            rppal::gpio::Trigger::RisingEdge,
-            Some(Duration::from_millis(50)),
-            callback,
-        )?)
-    }
-
-    pub async fn button_pause_set_async_interrupt<C>(
-        &mut self,
-        callback: C,
-    ) -> Result<(), Box<dyn Error>>
-    where
-        C: FnMut(Event) + Send + 'static,
-    {
-        Ok(self.button_pause.lock().await.set_async_interrupt(
-            rppal::gpio::Trigger::RisingEdge,
-            Some(Duration::from_millis(50)),
-            callback,
-        )?)
-    }
-
-    pub async fn button_backward_set_async_interrupt<C>(
-        &mut self,
-        callback: C,
-    ) -> Result<(), Box<dyn Error>>
-    where
-        C: FnMut(Event) + Send + 'static,
-    {
-        Ok(self.button_backward.lock().await.set_async_interrupt(
-            rppal::gpio::Trigger::RisingEdge,
-            Some(Duration::from_millis(50)),
-            callback,
-        )?)
+        let pin = match button {
+            Button::Left => &mut self.button_left,
+            Button::Central => &mut self.button_central,
+            Button::Right => &mut self.button_right,
+        };
+        pin.set_async_interrupt(Trigger::RisingEdge, Some(BUTTON_DEBOUNCE), move |_| {
+            callback();
+        })
     }
 }
