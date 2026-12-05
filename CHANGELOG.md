@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
+and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `train-box` binary for the Raspberry Pi 5: it connects to a BRIO Smart Tech
+  Sound engine over Bluetooth Low Energy and drives it from three buttons.
+  The left and right buttons drive the train backward and forward, and stop it
+  when pressed again. The central button switches the lights of the engine to
+  their next color.
+- Two LEDs tell whether the box is looking for the engine or connected to it.
