@@ -5,7 +5,8 @@ BRIO Smart Tech Sound engine over Bluetooth Low Energy. Children press the
 buttons, the train moves.
 
 The box looks for the engine, connects to it, then turns each button press
-into a command:
+into a command. Once the engine is switched off or out of range, the box looks
+for it again.
 
 | Button  | GPIO | Press                                                  |
 | ------- | ---- | ------------------------------------------------------ |

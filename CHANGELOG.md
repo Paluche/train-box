@@ -14,5 +14,6 @@ and this project adheres to
   Sound engine over Bluetooth Low Energy and drives it from three buttons.
   The left and right buttons drive the train backward and forward, and stop it
   when pressed again. The central button switches the lights of the engine to
-  their next color.
+  their next color. Once the engine is disconnected, the box looks for it
+  again.
 - Two LEDs tell whether the box is looking for the engine or connected to it.

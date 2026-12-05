@@ -64,24 +64,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         rpi_io.led_disconnected_set_low().await;
         rpi_io.led_connected_set_high().await;
-        // let _= tokio::task::spawn(watch_connected(train.clone(),
-        // tx.clone())).await;
+        let watcher = tokio::task::spawn(watch_connected(train.clone(), tx.clone()));
 
         let _ = manage_train(train, rx)
             .await
             .inspect_err(|e| println!("{e}"));
+        watcher.abort();
         println!("Disconnected");
     }
 }
 
-// TODO Need a task that watches that we are still connected to the device to
-// unlock manage_train loop.
+/// Sends `Message::Disconnected` once the train is no longer connected, or
+/// once its connection state cannot be read.
 async fn watch_connected(train: Arc<Mutex<BrioSmartTech>>, tx: Arc<Sender<Message>>) {
     loop {
-        let res = train.lock().await.is_connected().await;
-
-        if res.is_err() || res.unwrap() {
-            tx.send(Message::Disconnected).unwrap();
+        if !matches!(train.lock().await.is_connected().await, Ok(true)) {
+            // No receiver left means the connection is already over.
+            let _ = tx.send(Message::Disconnected);
             break;
         }
         sleep(Duration::from_secs(1)).await;
