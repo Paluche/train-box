@@ -10,7 +10,6 @@ use std::time::Duration;
 use anyhow::Context as _;
 use anyhow::Result;
 use brio_smart_tech::BrioSmartTech;
-use brio_smart_tech::Color;
 use btleplug::api::Manager as _;
 use btleplug::platform::Manager;
 use tokio::sync::Mutex;
@@ -21,6 +20,9 @@ use tracing::info;
 use tracing::level_filters::LevelFilter;
 use tracing::warn;
 use tracing_subscriber::EnvFilter;
+use train_box::control::Command;
+use train_box::control::Control;
+use train_box::control::Direction;
 use train_box::rpi_io::Button;
 use train_box::rpi_io::RpiIo;
 
@@ -42,17 +44,6 @@ enum Event {
     Pressed(Button),
     /// The train is no longer connected.
     Disconnected,
-}
-
-/// Direction in which the train drives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Direction {
-    /// The train does not move.
-    Stopped,
-    /// The train drives forward.
-    Forward,
-    /// The train drives backward.
-    Backward,
 }
 
 /// Connects to the train and drives it from the buttons, until an error at
@@ -148,8 +139,7 @@ async fn watch_connection(train: Arc<Mutex<BrioSmartTech>>, events: broadcast::S
 /// and color, and the next press is awaited: only a disconnection ends the
 /// connection.
 async fn drive(train: &Mutex<BrioSmartTech>, mut events: broadcast::Receiver<Event>) {
-    let mut direction = Direction::Stopped;
-    let mut color = Color::Off;
+    let mut control = Control::default();
 
     loop {
         let button = match events.recv().await {
@@ -160,44 +150,19 @@ async fn drive(train: &Mutex<BrioSmartTech>, mut events: broadcast::Receiver<Eve
                 continue;
             }
         };
-        info!("The {button} button is pressed");
+        let command = control.command(button);
+        info!("The {button} button is pressed: {command:?}");
 
         let train = train.lock().await;
-        let result = match button {
-            Button::Left | Button::Right => {
-                let pressed = if button == Button::Left {
-                    Direction::Backward
-                } else {
-                    Direction::Forward
-                };
-                // Pressing the button of the direction the train drives in
-                // stops it.
-                let next = if direction == pressed {
-                    Direction::Stopped
-                } else {
-                    pressed
-                };
-                let result = match next {
-                    Direction::Stopped => train.stop().await,
-                    Direction::Forward => train.forward(SPEED).await,
-                    Direction::Backward => train.backward(SPEED).await,
-                };
-                if result.is_ok() {
-                    direction = next;
-                }
-                result
-            }
-            Button::Central => {
-                let next = color.next();
-                let result = train.set_color(next, LIGHT_INTENSITY).await;
-                if result.is_ok() {
-                    color = next;
-                }
-                result
-            }
+        let result = match command {
+            Command::Drive(Direction::Stopped) => train.stop().await,
+            Command::Drive(Direction::Forward) => train.forward(SPEED).await,
+            Command::Drive(Direction::Backward) => train.backward(SPEED).await,
+            Command::SetColor(color) => train.set_color(color, LIGHT_INTENSITY).await,
         };
-        if let Err(error) = result {
-            warn!("The train did not take the command of the {button} button: {error}");
+        match result {
+            Ok(()) => control.apply(command),
+            Err(error) => warn!("The train did not take {command:?}: {error}"),
         }
     }
 }
