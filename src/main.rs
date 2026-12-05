@@ -50,7 +50,8 @@ enum Event {
 }
 
 /// Connects to the train and drives it from the buttons, until SIGTERM or
-/// SIGINT, or an error at start up.
+/// SIGINT, or an error at start up. On a signal, the train is stopped and
+/// disconnected.
 #[tokio::main]
 async fn main() -> Result<()> {
     init_logs();
@@ -110,6 +111,9 @@ async fn main() -> Result<()> {
         if stopping {
             if let Err(error) = train.stop().await {
                 warn!("Cannot stop the train: {error}");
+            }
+            if let Err(error) = train.disconnect().await {
+                warn!("Cannot disconnect from the train: {error}");
             }
             break;
         }

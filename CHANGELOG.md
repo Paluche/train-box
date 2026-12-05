@@ -20,8 +20,8 @@ and this project adheres to
 - Logs on standard error, filtered with `RUST_LOG`, at the info level by
   default. A command the engine does not take is logged and the box keeps
   listening to the buttons.
-- On SIGTERM or SIGINT, the box stops the train, switches its LEDs off and
-  exits successfully.
+- On SIGTERM or SIGINT, the box stops the train and disconnects from it, so
+  that it can be found again, switches its LEDs off and exits successfully.
 - `train-box` systemd service for the Raspberry Pi 5, sandboxed under a user of
   its own, with an installer that installs or upgrades it from a release or a
   local archive. `mise run deploy` installs it over ssh.

@@ -30,7 +30,7 @@ The engine is controlled through
 train-box runs as a systemd service on a Raspberry Pi 5 with a 64-bit
 Raspberry Pi OS: the `train-box` service, under a user of its own that is
 member of the `bluetooth` and `gpio` groups. It starts at boot, restarts after
-an error, and stops the train when it is stopped.
+an error, and stops and disconnects the train when it is stopped.
 
 From the development machine, `mise run deploy` builds the working copy and
 installs it over ssh, or installs a release when given its version. The user on
