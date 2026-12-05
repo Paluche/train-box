@@ -25,6 +25,33 @@ to the rising edge. The full pin-out is in `src/rpi_io.rs`.
 The engine is controlled through
 [brio-smart-tech](https://github.com/Paluche/brio-smart-tech).
 
+## Development
+
+The development tools are installed with [mise](https://mise.jdx.dev) and
+[uv](https://docs.astral.sh/uv/). From the repository root:
+
+```sh
+mise install    # cargo-deny, prettier, Python, uv, jj
+mise run setup  # Python tools, `jj fix` configuration, pre-commit hooks
+```
+
+The Python tools (gitlint, codespell, zizmor, pre-commit) live in the `.venv`
+that mise activates when entering the repository. Formatting the Rust code
+takes a nightly toolchain: `rustup toolchain install nightly`.
+
+Formatters run through `jj fix`. The checks run with mise tasks, the same ones
+the pull request workflow runs:
+
+| Task                 | Check                                        |
+| -------------------- | -------------------------------------------- |
+| `mise run lint`      | every check below except the build and tests |
+| `mise run fmt-check` | Rust formatting (nightly rustfmt)            |
+| `mise run clippy`    | clippy pedantic, warnings are errors         |
+| `mise run deny`      | dependency licenses, advisories and sources  |
+| `mise run build`     | build of every target, warnings are errors   |
+| `mise run test`      | tests                                        |
+| `mise run gitlint`   | messages of the commits of the branch        |
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

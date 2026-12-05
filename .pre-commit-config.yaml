@@ -1,0 +1,41 @@
+# Local hooks only: every tool comes from mise and uv, see mise.toml.
+repos:
+  - repo: local
+    hooks:
+      - id: rustfmt
+        name: rustfmt
+        entry: mise run fmt-check
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: clippy
+        name: clippy
+        entry: mise run clippy
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: cargo-deny
+        name: cargo deny
+        entry: mise run deny
+        language: system
+        files: ^(Cargo\.(toml|lock)|deny\.toml)$
+        pass_filenames: false
+      - id: prettier
+        name: prettier
+        entry: prettier --check
+        language: system
+        types_or: [markdown, yaml, json]
+      - id: codespell
+        name: codespell
+        entry: codespell
+        language: system
+      - id: zizmor
+        name: zizmor
+        entry: zizmor
+        language: system
+        files: ^\.github/
+      - id: gitlint
+        name: gitlint
+        entry: gitlint --msg-filename
+        language: system
+        stages: [commit-msg]

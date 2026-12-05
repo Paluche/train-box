@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
-brio-smart-tech = { git = "https://github.com/Paluche/brio-smart-tech.git", branch = "main" }
+brio-smart-tech = { version = "0.1.0", git = "https://github.com/Paluche/brio-smart-tech.git", branch = "main" }
 btleplug = "0.11.8"
 # btleplug talks to BlueZ through libdbus: building it from source spares the
 # cross compilation a libdbus of the target.

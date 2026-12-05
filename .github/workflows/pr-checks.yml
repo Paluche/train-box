@@ -1,0 +1,161 @@
+name: Validate pull request
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  # Each job installs only the tools it needs.
+  MISE_TASK_RUN_AUTO_INSTALL: false
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+# Jobs marked "every commit" run their check on each commit of the pull
+# request, through .github/scripts/each-commit.sh. The checks are the mise
+# tasks of the repository, so they run the same way locally.
+jobs:
+  check-gitlint:
+    name: gitlint
+    # The messages of dependabot do not follow the commit message rules.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout-pr
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - &mise-python
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: python uv
+      - &uv-sync
+        run: uv sync --frozen
+      - run: mise exec -- gitlint --commits "$BASE_SHA..$HEAD_SHA"
+
+  check-rustfmt:
+    name: rustfmt (every commit)
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: nightly
+          components: rustfmt
+      - &mise-only
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+      - &copy-each-commit
+        run: cp .github/scripts/each-commit.sh "$RUNNER_TEMP/"
+      - run: '"$RUNNER_TEMP/each-commit.sh" "$BASE_SHA" "$HEAD_SHA" mise run fmt-check'
+
+  check-clippy:
+    name: clippy (every commit)
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - *mise-only
+      - &rust-toolchain
+        name: Install the Rust toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - &rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - *copy-each-commit
+      - run: '"$RUNNER_TEMP/each-commit.sh" "$BASE_SHA" "$HEAD_SHA" mise run clippy'
+
+  check-build:
+    name: cargo build (every commit)
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - *mise-only
+      - *rust-toolchain
+      - *rust-cache
+      - *copy-each-commit
+      - run: '"$RUNNER_TEMP/each-commit.sh" "$BASE_SHA" "$HEAD_SHA" mise run build'
+
+  check-tests:
+    name: tests
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - *mise-only
+      - *rust-toolchain
+      - *rust-cache
+      - run: mise run test
+
+  check-deny:
+    name: cargo deny
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: aqua:EmbarkStudios/cargo-deny
+      - run: mise run deny
+
+  check-prettier:
+    name: prettier (every commit)
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node prettier
+      - *copy-each-commit
+      - run: '"$RUNNER_TEMP/each-commit.sh" "$BASE_SHA" "$HEAD_SHA" mise run prettier-check'
+
+  check-codespell:
+    name: codespell
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout-pr
+      - *mise-python
+      - *uv-sync
+      - run: mise run codespell
+
+  check-zizmor:
+    name: zizmor
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - *checkout-pr
+      - uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
+        with:
+          advanced-security: false
+
+  merge-checks:
+    name: Merge checks
+    if: always()
+    needs:
+      - check-gitlint
+      - check-rustfmt
+      - check-clippy
+      - check-build
+      - check-tests
+      - check-deny
+      - check-prettier
+      - check-codespell
+      - check-zizmor
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Block the merge if a check failed
+        if: >-
+          ${{
+            contains(needs.*.result, 'failure')
+            || contains(needs.*.result, 'cancelled')
+          }}
+        run: exit 1

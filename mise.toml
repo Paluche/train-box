@@ -1,0 +1,82 @@
+[tools]
+"aqua:EmbarkStudios/cargo-deny" = "0.22.0"
+jj = "0.47.1"
+node = "26.13.1"
+prettier = "3.10.1"
+python = "3.14.10"
+uv = "0.13.9"
+
+[settings]
+python.uv_venv_auto = "create|source"
+
+[tasks.setup]
+description = "Install the development tools and configure the repository"
+depends = ["setup-jj"]
+run = [
+  "uv sync --frozen",
+  "pre-commit install --hook-type pre-commit --hook-type commit-msg",
+]
+
+[tasks.setup-jj]
+description = "Configure `jj fix` with the repository formatters"
+run = [
+  '''jj config set --repo fix.tools.rustfmt.command '["rustfmt", "+nightly", "--edition", "2024", "--emit", "stdout"]' ''',
+  '''jj config set --repo fix.tools.rustfmt.patterns '["glob:**/*.rs"]' ''',
+  '''jj config set --repo fix.tools.prettier.command '["prettier", "--stdin-filepath=$path"]' ''',
+  '''jj config set --repo fix.tools.prettier.patterns '["glob:**/*.md", "glob:**/*.yml", "glob:**/*.yaml", "glob:**/*.json"]' ''',
+]
+
+[tasks.fmt-check]
+description = "Check the Rust formatting"
+run = "cargo +nightly fmt --all -- --check"
+
+[tasks.clippy]
+description = "Lint the Rust code"
+run = "cargo clippy --all-targets --all-features -- -W clippy::pedantic -D warnings"
+
+[tasks.build]
+description = "Build every target, warnings are errors"
+env = { RUSTFLAGS = "-D warnings" }
+run = "cargo build --all-targets --all-features"
+
+[tasks.test]
+description = "Run the tests"
+run = "cargo test --all-features"
+
+[tasks.deny]
+description = "Check dependency licenses, advisories and sources"
+run = "cargo deny --all-features check"
+
+[tasks.prettier-check]
+description = "Check the formatting of Markdown, YAML and JSON files"
+run = "prettier --check --no-error-on-unmatched-pattern '**/*.{md,yml,yaml,json}'"
+
+[tasks.codespell]
+description = "Look for spelling mistakes"
+run = "codespell"
+
+[tasks.zizmor]
+description = "Audit the GitHub workflows"
+run = "zizmor .github"
+
+[tasks.gitlint]
+description = "Check the message of every commit of the branch"
+run = '''
+for commit in $(jj log --no-graph -r 'trunk()..@ ~ empty()' -T 'commit_id ++ "\n"')
+do
+    printf 'Checking %s\n' "$commit"
+    jj log --no-graph -r "$commit" -T description | gitlint
+done
+'''
+
+[tasks.lint]
+description = "Run every check of the repository"
+depends = [
+  "fmt-check",
+  "clippy",
+  "deny",
+  "prettier-check",
+  "codespell",
+  "zizmor",
+  "gitlint",
+]

@@ -1,0 +1,23 @@
+[project]
+name = "train-box-dev-tools"
+version = "0.1.0"
+description = "Development tools of train-box"
+requires-python = ">=3.14"
+dependencies = [
+  "codespell>=2.4.3",
+  "gitlint>=0.19.1",
+  "pre-commit>=4.5.0",
+  "zizmor>=1.32.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.codespell]
+# codespell must be run from the repository root for these settings to apply.
+check-filenames = true
+check-hidden = true
+# codespell does not read .gitignore.
+skip = "./target,./.jj,./.git,./.venv,*.lock"
+ignore-words-list = "crate"
+builtin = "clear,rare,en-GB_to_en-US"
