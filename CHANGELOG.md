@@ -25,3 +25,10 @@ and this project adheres to
 - `train-box` systemd service for the Raspberry Pi 5, sandboxed under a user of
   its own, with an installer that installs or upgrades it from a release or a
   local archive. `mise run deploy` installs it over ssh.
+- An orientation cube of home-cubes, chosen with `TRAIN_BOX_CUBE`, drives the
+  train: the sides that `TRAIN_BOX_CUBE_FORWARD`, `TRAIN_BOX_CUBE_STOP` and
+  `TRAIN_BOX_CUBE_BACKWARD` name drive it forward, stop it and drive it
+  backward. Each turn of the cube is logged with its side.
+- `train-box --help` lists the settings, each one also read from the
+  environment. A setting refused exits with 2, which the service does not
+  restart.

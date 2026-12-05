@@ -19,6 +19,8 @@ SupplementaryGroups=bluetooth gpio
 # ready yet: restarting retries.
 Restart=on-failure
 RestartSec=5
+# A setting refused on the command line exits with 2: restarting cannot help.
+RestartPreventExitStatus=2
 TimeoutStopSec=15
 UMask=0077
 

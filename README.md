@@ -25,6 +25,28 @@ to the rising edge. The full pin-out is in `src/rpi_io.rs`.
 The engine is controlled through
 [brio-smart-tech](https://github.com/Paluche/brio-smart-tech).
 
+### Orientation cube
+
+An orientation cube of [home-cubes](https://github.com/deltamelt/home-cubes)
+can drive the train too: turned onto one side it drives the train forward, onto
+another it stops it, onto a third it drives it backward. Only a turn acts: the
+side the cube rests on when the box first hears it does nothing. The other
+three sides do nothing, and a tap is only logged for now. The buttons keep
+working, and the train obeys whichever was used last.
+
+The cube is chosen by its address, and its three sides by their values, in the
+settings of the service:
+
+```sh
+TRAIN_BOX_CUBE=D6:4F:A3:7C:E9:5B
+TRAIN_BOX_CUBE_FORWARD=1
+TRAIN_BOX_CUBE_STOP=2
+TRAIN_BOX_CUBE_BACKWARD=4
+```
+
+The box logs each turn with the value of the side, which tells the values of
+the sides of a cube. `train-box --help` lists every setting.
+
 ## Deployment
 
 train-box runs as a systemd service on a Raspberry Pi 5 with a 64-bit
