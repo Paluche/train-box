@@ -10,12 +10,12 @@ use std::time::Duration;
 use anyhow::Context as _;
 use anyhow::Result;
 use brio_smart_tech::BrioSmartTech;
+use brio_smart_tech::MAX_SPEED;
 use btleplug::api::Manager as _;
 use btleplug::platform::Manager;
 use tokio::signal::unix::Signal;
 use tokio::signal::unix::SignalKind;
 use tokio::signal::unix::signal;
-use tokio::sync::Mutex;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::sleep;
@@ -29,8 +29,8 @@ use train_box::control::Direction;
 use train_box::rpi_io::Button;
 use train_box::rpi_io::RpiIo;
 
-/// Speed at which the train drives, from 1 to 7.
-const SPEED: u8 = 7;
+/// Speed at which the train drives.
+const SPEED: u8 = MAX_SPEED;
 /// Intensity of the lights of the engine, from 0 to 15.
 const LIGHT_INTENSITY: u8 = 10;
 /// Interval between two checks of the connection to the train.
@@ -89,7 +89,7 @@ async fn main() -> Result<()> {
             () = shutdown.requested() => break,
         };
         let train = match connection {
-            Ok(train) => train,
+            Ok(train) => Arc::new(train),
             Err(error) => {
                 warn!("Cannot connect to the train: {error}");
                 tokio::select! {
@@ -108,7 +108,7 @@ async fn main() -> Result<()> {
         };
         watcher.abort();
         if stopping {
-            if let Err(error) = train.lock().await.stop().await {
+            if let Err(error) = train.stop().await {
                 warn!("Cannot stop the train: {error}");
             }
             break;
@@ -169,9 +169,9 @@ fn init_logs() {
 
 /// Sends [`Event::Disconnected`] once the train is no longer connected, or
 /// once its connection state cannot be read.
-async fn watch_connection(train: Arc<Mutex<BrioSmartTech>>, events: broadcast::Sender<Event>) {
+async fn watch_connection(train: Arc<BrioSmartTech>, events: broadcast::Sender<Event>) {
     loop {
-        match train.lock().await.is_connected().await {
+        match train.is_connected().await {
             Ok(true) => {}
             Ok(false) => break,
             Err(error) => {
@@ -190,7 +190,7 @@ async fn watch_connection(train: Arc<Mutex<BrioSmartTech>>, events: broadcast::S
 /// A command the train does not take is logged, the train keeps its direction
 /// and color, and the next press is awaited: only a disconnection ends the
 /// connection.
-async fn drive(train: &Mutex<BrioSmartTech>, mut events: broadcast::Receiver<Event>) {
+async fn drive(train: &BrioSmartTech, mut events: broadcast::Receiver<Event>) {
     let mut control = Control::default();
 
     loop {
@@ -205,7 +205,6 @@ async fn drive(train: &Mutex<BrioSmartTech>, mut events: broadcast::Receiver<Eve
         let command = control.command(button);
         info!("The {button} button is pressed: {command:?}");
 
-        let train = train.lock().await;
         let result = match command {
             Command::Drive(Direction::Stopped) => train.stop().await,
             Command::Drive(Direction::Forward) => train.forward(SPEED).await,
