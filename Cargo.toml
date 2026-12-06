@@ -13,7 +13,7 @@ brio-smart-tech = { version = "0.1.0", git = "https://github.com/Paluche/brio-sm
 btleplug = "0.11.8"
 # btleplug talks to BlueZ through libdbus: building it from source spares the
 # cross compilation a libdbus of the target.
-dbus = { version = "0.9.10", features = ["vendored"] }
+dbus = { version = "0.9.12", features = ["vendored"] }
 rppal = "0.22.1"
 tokio = { version = "1.54.1", features = [
   "macros",
